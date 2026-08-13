@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SeñaVida</title>
+
+    <!-- MediaPipe Hands -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f3f6fc;
+            color: #182238;
+        }
+
+        header {
+            background: linear-gradient(135deg, #3157d5, #7048c8);
+            color: white;
+            text-align: center;
+            padding: 30px 15px;
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 40px;
+        }
+
+        header p {
+            margin-bottom: 0;
+        }
+
+        main {
+            max-width: 1100px;
+            margin: 25px auto;
+            padding: 0 15px;
+        }
+
+        .contenedor {
+            display: grid;
+            grid-template-columns: 1.5fr 0.8fr;
+            gap: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 18px;
+            box-shadow: 0 5px 20px rgba(0,0,0,.1);
+        }
+
+        .camara {
+            position: relative;
+            background: #111827;
+            border-radius: 15px;
+            overflow: hidden;
+        }
+
+        video {
+            width: 100%;
+            display: block;
+            transform: scaleX(-1);
+        }
+
+        canvas {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1);
+        }
+
+        #estado {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            background: rgba(0,0,0,.7);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 20px;
+            z-index: 5;
+        }
+
+        button {
+            border: none;
+            border-radius: 10px;
+            padding: 13px 18px;
+            margin-top: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        #activar {
+            background: #3157d5;
+            color: white;
+        }
+
+        #detener {
+            background: #e5e7eb;
+            margin-left: 8px;
+        }
+
+        .subtitulo {
+            margin-top: 20px;
+            background: #111827;
+            color: white;
+            padding: 25px;
+            border-radius: 15px;
+            text-align: center;
+        }
+
+        .subtitulo small {
+            display: block;
+            color: #aeb8cc;
+            margin-bottom: 8px;
+        }
+
+        .subtitulo strong {
+            font-size: 30px;
+        }
+
+        .gesto {
+            display: inline-block;
+            background: #edf2ff;
+            color: #3157d5;
+            padding: 8px 12px;
+            margin: 4px;
+            border-radius: 20px;
+        }
+
+        #historial {
+            color: #65708a;
+            line-height: 1.8;
+        }
+
+        .nota {
+            color: #68738b;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        @media(max-width: 750px) {
+
+            .contenedor {
+                grid-template-columns: 1fr;
+            }
+
+            header h1 {
+                font-size: 30px;
+            }
+
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<header>
+
+    <h1>SeñaVida</h1>
+
+    <p>
+        Traductor inteligente de gestos a subtítulos
+    </p>
+
+</header>
+
+
+<main>
+
+    <div class="contenedor">
+
+        <!-- CÁMARA -->
+
+        <section class="card">
+
+            <h2>📷 Cámara inteligente</h2>
+
+            <div class="camara">
+
+                <video
+                    id="video"
+                    autoplay
+                    muted
+                    playsinline>
+                </video>
+
+                <canvas id="canvas"></canvas>
+
+                <div id="estado">
+                    Cámara apagada
+                </div>
+
+            </div>
+
+
+            <button id="activar">
+                📷 Activar cámara
+            </button>
+
+            <button id="detener">
+                ⛔ Detener
+            </button>
+
+
+            <div class="subtitulo">
+
+                <small>
+                    SUBTÍTULO DETECTADO
+                </small>
+
+                <strong id="texto">
+                    Esperando una seña...
+                </strong>
+
+            </div>
+
+        </section>
+
+
+        <!-- INFORMACIÓN -->
+
+        <section class="card">
+
+            <h2>✋ Gestos</h2>
+
+            <span class="gesto">✋ Hola</span>
+            <span class="gesto">👍 Sí</span>
+            <span class="gesto">☝️ Ayuda</span>
+            <span class="gesto">✊ Gracias</span>
+
+
+            <h2>📜 Historial</h2>
+
+            <div id="historial">
+                No hay traducciones todavía.
+            </div>
+
+
+            <h2>🧠 Estado de IA</h2>
+
+            <p id="estadoIA">
+                Esperando cámara...
+            </p>
+
+
+            <p class="nota">
+
+                Prototipo académico de visión por computadora.
+                El reconocimiento mostrado es demostrativo.
+                Una versión real requeriría un modelo entrenado
+                específicamente con datos de Lengua de Señas Peruana.
+
+            </p>
+
+        </section>
+
+    </div>
+
+</main>
+
+
+<script>
+
+/* =========================================
+   ELEMENTOS
+========================================= */
+
+const video = document.getElementById("video");
+
+const canvas = document.getElementById("canvas");
+
+const ctx = canvas.getContext("2d");
+
+const botonActivar = document.getElementById("activar");
+
+const botonDetener = document.getElementById("detener");
+
+const estado = document.getElementById("estado");
+
+const texto = document.getElementById("texto");
+
+const historial = document.getElementById("historial");
+
+const estadoIA = document.getElementById("estadoIA");
+
+
+let stream = null;
+
+let ejecutando = false;
+
+let ultimaPalabra = "";
+
+let contador = 0;
+
+let palabras = [];
+
+
+/* =========================================
+   MEDIA PIPE
+========================================= */
+
+const hands = new Hands({
+
+    locateFile: function(file) {
+
+        return "https://cdn.jsdelivr.net/npm/@mediapipe/hands/" + file;
+
+    }
+
+});
+
+
+hands.setOptions({
+
+    maxNumHands: 1,
+
+    modelComplexity: 0,
+
+    minDetectionConfidence: 0.6,
+
+    minTrackingConfidence: 0.6
+
+});
+
+
+/* =========================================
+   DISTANCIA
+========================================= */
+
+function distancia(a, b) {
+
+    return Math.sqrt(
+
+        Math.pow(a.x - b.x, 2) +
+
+        Math.pow(a.y - b.y, 2)
+
+    );
+
+}
+
+
+/* =========================================
+   DETECTAR DEDOS
+========================================= */
+
+function dedosAbiertos(p) {
+
+    const indice =
+        p[8].y < p[6].y;
+
+    const medio =
+        p[12].y < p[10].y;
+
+    const anular =
+        p[16].y < p[14].y;
+
+    const menique =
+        p[20].y < p[18].y;
+
+    return [
+        indice,
+        medio,
+        anular,
+        menique
+    ];
+
+}
+
+
+/* =========================================
+   RECONOCER GESTO
+========================================= */
+
+function reconocerGesto(p) {
+
+    /*
+        Detectamos qué dedos están levantados.
+        p = puntos de la mano detectados por MediaPipe.
+    */
+
+    const dedos = dedosAbiertos(p);
+
+    const indice = dedos[0];
+    const medio = dedos[1];
+    const anular = dedos[2];
+    const menique = dedos[3];
+
+    const cantidad = dedos.filter(Boolean).length;
+
+
+    /*
+        Detectamos el pulgar.
+    */
+
+    const pulgarArriba =
+        p[4].y < p[3].y &&
+        p[4].y < p[2].y;
+
+
+    const pulgarAbierto =
+        distancia(p[4], p[17]) >
+        distancia(p[3], p[17]) * 1.05;
+
+
+    /*
+        Distancia entre pulgar e índice.
+        Sirve para detectar el gesto 👌.
+    */
+
+    const pinza =
+        distancia(p[4], p[8]) < 0.08;
+
+
+    /*
+        ✋ 1. MANO ABIERTA
+        Todos los dedos levantados.
+    */
+
+    if (
+        indice &&
+        medio &&
+        anular &&
+        menique &&
+        pulgarAbierto
+    ) {
+        return "Hola";
+    }
+
+
+    /*
+        ✊ 2. PUÑO
+        Ningún dedo levantado.
+    */
+
+    if (
+        cantidad === 0 &&
+        !pulgarAbierto
+    ) {
+        return "Gracias";
+    }
+
+
+    /*
+        ☝️ 3. SOLO ÍNDICE
+    */
+
+    if (
+        indice &&
+        !medio &&
+        !anular &&
+        !menique
+    ) {
+        return "Ayuda";
+    }
+
+
+    /*
+        ✌️ 4. ÍNDICE + MEDIO
+    */
+
+    if (
+        indice &&
+        medio &&
+        !anular &&
+        !menique
+    ) {
+        return "Paz";
+    }
+
+
+    /*
+        🤟 5. ÍNDICE + MEÑIQUE
+    */
+
+    if (
+        indice &&
+        !medio &&
+        !anular &&
+        menique
+    ) {
+        return "Amor";
+    }
+
+
+    /*
+        🤘 6. ÍNDICE + MEÑIQUE
+        Esta configuración también puede
+        representar "Música" dependiendo
+        de la orientación.
+    */
+
+    if (
+        indice &&
+        !medio &&
+        anular &&
+        menique
+    ) {
+        return "Música";
+    }
+
+
+    /*
+        👌 7. PULGAR + ÍNDICE
+    */
+
+    if (
+        pinza &&
+        !medio &&
+        !anular &&
+        !menique
+    ) {
+        return "Bien";
+    }
+
+
+    /*
+        👍 8. PULGAR ARRIBA
+    */
+
+    if (
+        pulgarArriba &&
+        !indice &&
+        !medio &&
+        !anular &&
+        !menique
+    ) {
+        return "Sí";
+    }
+
+
+    /*
+        👎 9. PULGAR ABAJO
+
+        Detectamos el pulgar por debajo
+        del resto de la mano.
+    */
+
+    const pulgarAbajo =
+        p[4].y > p[3].y &&
+        p[4].y > p[2].y;
+
+
+    if (
+        pulgarAbajo &&
+        !indice &&
+        !medio &&
+        !anular &&
+        !menique
+    ) {
+        return "No";
+    }
+
+
+    /*
+        🤏 10. PINZA
+    */
+
+    if (
+        pinza &&
+        (medio || anular || menique)
+    ) {
+        return "Pequeño";
+    }
+
+
+    /*
+        ☝️ 11. ÍNDICE + PULGAR
+    */
+
+    if (
+        indice &&
+        pulgarAbierto &&
+        !medio &&
+        !anular &&
+        !menique
+    ) {
+        return "Ven";
+    }
+
+
+    /*
+        🖐️ 12. CUATRO DEDOS
+    */
+
+    if (
+        cantidad === 4 &&
+        !pulgarAbierto
+    ) {
+        return "Adiós";
+    }
+
+
+    /*
+        Si no reconocemos el gesto,
+        devolvemos vacío.
+    */
+
+    return "";
+}
+
+
+/* =========================================
+   HISTORIAL
+========================================= */
+
+function agregarHistorial(palabra) {
+
+    if (palabras[0] === palabra) {
+        return;
+    }
+
+    palabras.unshift(palabra);
+
+    if (palabras.length > 5) {
+        palabras.pop();
+    }
+
+    historial.innerHTML =
+        palabras
+        .map(function(p) {
+            return "• " + p;
+        })
+        .join("<br>");
+
+}
+
+
+/* =========================================
+   RESULTADOS DE MEDIAPIPE
+========================================= */
+
+hands.onResults(function(results) {
+
+    if (!video.videoWidth) {
+        return;
+    }
+
+
+    canvas.width =
+        video.videoWidth;
+
+    canvas.height =
+        video.videoHeight;
+
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+
+    if (
+        results.multiHandLandmarks &&
+        results.multiHandLandmarks.length > 0
+    ) {
+
+        estado.textContent =
+            "✋ Mano detectada";
+
+        estadoIA.textContent =
+            "Mano detectada correctamente";
+
+
+        const puntos =
+            results.multiHandLandmarks[0];
+
+
+        /* Dibujar conexiones */
+
+        drawConnectors(
+            ctx,
+            puntos,
+            HAND_CONNECTIONS,
+            {
+                color: "#00ff99",
+                lineWidth: 3
+            }
+        );
+
+
+        /* Dibujar puntos */
+
+        drawLandmarks(
+            ctx,
+            puntos,
+            {
+                color: "#ffffff",
+                lineWidth: 1,
+                radius: 4
+            }
+        );
+
+
+        const gesto =
+            reconocerGesto(puntos);
+
+
+        if (gesto !== "") {
+
+            if (gesto === ultimaPalabra) {
+
+                contador++;
+
+            } else {
+
+                ultimaPalabra = gesto;
+
+                contador = 0;
+
+            }
+
+
+            /*
+             Esperamos varias detecciones
+             para evitar falsos cambios.
+            */
+
+            if (contador >= 8) {
+
+                texto.textContent =
+                    gesto;
+
+                agregarHistorial(
+                    gesto
+                );
+
+                contador = 0;
+
+            }
+
+        }
+
+    } else {
+
+        estado.textContent =
+            "Buscando mano...";
+
+        estadoIA.textContent =
+            "Coloca tu mano frente a la cámara";
+
+    }
+
+});
+
+
+/* =========================================
+   PROCESAR VIDEO
+========================================= */
+
+async function procesarVideo() {
+
+    if (!ejecutando) {
+        return;
+    }
+
+    if (video.readyState >= 2) {
+
+        await hands.send({
+            image: video
+        });
+
+    }
+
+    requestAnimationFrame(
+        procesarVideo
+    );
+
+}
+
+
+/* =========================================
+   ACTIVAR CÁMARA
+========================================= */
+
+botonActivar.onclick = async function() {
+
+    try {
+
+        estado.textContent =
+            "Solicitando cámara...";
+
+
+        stream =
+            await navigator.mediaDevices.getUserMedia({
+
+                video: {
+                    facingMode: "user"
+                },
+
+                audio: false
+
+            });
+
+
+        video.srcObject =
+            stream;
+
+
+        await video.play();
+
+
+        ejecutando = true;
+
+
+        estado.textContent =
+            "Cámara activa";
+
+
+        estadoIA.textContent =
+            "Iniciando inteligencia artificial...";
+
+
+        procesarVideo();
+
+    }
+
+    catch(error) {
+
+        console.error(error);
+
+
+        estado.textContent =
+            "Error de cámara";
+
+
+        estadoIA.textContent =
+            error.name;
+
+
+        alert(
+            "No se pudo acceder a la cámara.\n\n" +
+            "Error: " +
+            error.name
+        );
+
+    }
+
+};
+
+
+/* =========================================
+   DETENER CÁMARA
+========================================= */
+
+botonDetener.onclick = function() {
+
+    ejecutando = false;
+
+
+    if (stream) {
+
+        stream
+        .getTracks()
+        .forEach(function(track) {
+
+            track.stop();
+
+        });
+
+    }
+
+
+    video.srcObject = null;
+
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+
+    estado.textContent =
+        "Cámara apagada";
+
+
+    estadoIA.textContent =
+        "Cámara encendida";
+
+};
+
+
+</script>
+
+</body>
+
+</html>
